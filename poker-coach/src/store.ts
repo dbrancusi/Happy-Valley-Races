@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import type { Card, Position } from './engine/cards'
 import { POSITIONS } from './engine/cards'
 import type { ActionLine, CoachAdvice } from './engine/gtoAdvice'
-import { advise } from './engine/gtoAdvice'
+import { solveSpot } from './engine/gtoAdvice'
+import type { ThinkingTrace } from './engine/solver/types'
 
 type State = {
   hero: Card[]
@@ -16,7 +17,10 @@ type State = {
   playersLeft: number
   picking: 'hero' | 'board' | null
   advice: CoachAdvice | null
+  thinking: ThinkingTrace | null
   screenActive: boolean
+  solving: boolean
+  solvePhase: string
   setPot: (n: number) => void
   setToCall: (n: number) => void
   setHeroStack: (n: number) => void
@@ -33,6 +37,44 @@ type State = {
   recompute: () => void
 }
 
+let solveToken = 0
+
+function scheduleSolve(get: () => State, set: (p: Partial<State>) => void) {
+  const token = ++solveToken
+  set({ solving: true, solvePhase: 'Queued' })
+
+  // Yield to UI so card taps stay responsive, then run CFR on next tick.
+  window.setTimeout(() => {
+    if (token !== solveToken) return
+    const s = get()
+    try {
+      const { advice, thinking } = solveSpot(
+        {
+          hero: s.hero,
+          board: s.board,
+          pot: s.pot,
+          toCall: s.toCall,
+          heroStack: s.heroStack,
+          position: s.position,
+          villainPosition: s.villainPosition,
+          actionLine: s.actionLine,
+          playersLeft: s.playersLeft,
+        },
+        (p) => {
+          if (token !== solveToken) return
+          set({ solvePhase: p.phase })
+        },
+      )
+      if (token !== solveToken) return
+      set({ advice, thinking, solving: false, solvePhase: 'Done' })
+    } catch (e) {
+      if (token !== solveToken) return
+      console.error(e)
+      set({ solving: false, solvePhase: 'Error' })
+    }
+  }, 16)
+}
+
 export const useCoachStore = create<State>((set, get) => ({
   hero: [],
   board: [],
@@ -45,7 +87,10 @@ export const useCoachStore = create<State>((set, get) => ({
   playersLeft: 2,
   picking: 'hero',
   advice: null,
+  thinking: null,
   screenActive: false,
+  solving: false,
+  solvePhase: '',
 
   setPot: (n) => {
     set({ pot: Math.max(0, n) })
@@ -121,24 +166,9 @@ export const useCoachStore = create<State>((set, get) => ({
     })
     get().recompute()
   },
-  recompute: () => {
-    const s = get()
-    const advice = advise({
-      hero: s.hero,
-      board: s.board,
-      pot: s.pot,
-      toCall: s.toCall,
-      heroStack: s.heroStack,
-      position: s.position,
-      villainPosition: s.villainPosition,
-      actionLine: s.actionLine,
-      playersLeft: s.playersLeft,
-    })
-    set({ advice })
-  },
+  recompute: () => scheduleSolve(get, set),
 }))
 
-// initial advice
 useCoachStore.getState().recompute()
 
 export { POSITIONS }

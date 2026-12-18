@@ -11,6 +11,8 @@ const ACTION_COPY: Record<string, string> = {
 
 export function CoachPanel() {
   const advice = useCoachStore((s) => s.advice)
+  const solving = useCoachStore((s) => s.solving)
+
   if (!advice) return null
 
   const equityPct =
@@ -24,10 +26,12 @@ export function CoachPanel() {
     <section className="panel coach-panel">
       <div className="panel-head">
         <h2>Coach</h2>
-        <span className="street-tag">{advice.street}</span>
+        <span className="street-tag">
+          {solving ? 'solving…' : `${advice.street} · CFR+`}
+        </span>
       </div>
 
-      <div className="verdict">
+      <div className={`verdict ${solving ? 'dim' : ''}`}>
         <div className={`action-pill action-${advice.primaryAction}`}>
           {ACTION_COPY[advice.primaryAction]}
         </div>
@@ -35,7 +39,7 @@ export function CoachPanel() {
           <h3>{advice.headline}</h3>
           <p>{advice.detail}</p>
         </div>
-        <div className="confidence" title="Heuristic confidence">
+        <div className="confidence" title="Strategy concentration + convergence">
           <span>Confidence</span>
           <strong>{Math.round(advice.confidence * 100)}%</strong>
         </div>
@@ -60,10 +64,10 @@ export function CoachPanel() {
 
       {advice.betSizes.length > 0 && (
         <div className="sizes">
-          <h4>Bet sizes</h4>
+          <h4>Solver sizes in mix</h4>
           <ul>
             {advice.betSizes.map((s) => (
-              <li key={s.label}>
+              <li key={`${s.label}-${s.chips}`}>
                 <div className="size-main">
                   <strong>{s.label}</strong>
                   <span className="chips">{s.chips}</span>
